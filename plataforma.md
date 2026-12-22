@@ -12,10 +12,10 @@
 
 ## Histórico de entregas
 
-| Data | Task | Versão publicada | Arquivos alterados |
-|---|---|---|---|
-| 15/10/2026 | 3b93879f | 2ccd3a4 (v0.0.69) | motor scoring-core; gerador; migração 0022; hook calcular; seção no LeadDetail |
-| 16/10/2026 | edicao-lead | 96994d7 (v0.0.80) | migrações 0024/0025; hook cadastro_editar; seção Editar no LeadDetail |
-| 15/10/2026 | 77a1aa6e | 5eb62a2 (v0.0.72) | migração 0023 (pontuacoes append-only); histórico por produto no LeadDetail |
-| 15/10/2026 | 3b93879f corr. 1 | 0986c2f (v0.0.70) | Produtos.tsx: aprovar régua = create rascunho + update aprovada |
-| 21/10/2026 | 199009b0 | a0a7c0a (v0.0.106) | migrações 0028/0029; hook sync_aplicar (projeção de empresa + reavaliação de recibo pendente) |
+| Data       | Task             | Versão publicada   | Arquivos alterados                                                                            |
+| ---------- | ---------------- | ------------------ | --------------------------------------------------------------------------------------------- |
+| 15/10/2026 | 3b93879f         | 2ccd3a4 (v0.0.69)  | motor scoring-core; gerador; migração 0022; hook calcular; seção no LeadDetail                |
+| 16/10/2026 | edicao-lead      | 96994d7 (v0.0.80)  | migrações 0024/0025; hook cadastro_editar; seção Editar no LeadDetail                         |
+| 15/10/2026 | 77a1aa6e         | 5eb62a2 (v0.0.72)  | migração 0023 (pontuacoes append-only); histórico por produto no LeadDetail                   |
+| 15/10/2026 | 3b93879f corr. 1 | 0986c2f (v0.0.70)  | Produtos.tsx: aprovar régua = create rascunho + update aprovada                               |
+| 21/10/2026 | 199009b0         | a0a7c0a (v0.0.106) | migrações 0028/0029; hook sync_aplicar (projeção de empresa + reavaliação de recibo pendente) |

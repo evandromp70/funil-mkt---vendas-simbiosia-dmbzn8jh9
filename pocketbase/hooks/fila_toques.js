@@ -374,6 +374,139 @@ routerAdd(
       }
     }
 
+    // 1.7 TRAVA DE SINCRONIZAÇÃO (SPEC-3-002 / F3-T08) — SYNC-TRAVA-TOQUE.
+    // Conflito, pendência de saída/entrada ou identidade não resolvida impedem o toque.
+    // Fica ANTES de cadência e aprovação: se a sincronização não está em dia, o toque morre
+    // aqui, não no canal. Fail-safe: não conseguir verificar NÃO libera.
+    try {
+      const pGlobal = pessoaDoToque
+        ? String(
+            (function () {
+              try {
+                return (
+                  $app.findRecordById('pessoas', pessoaDoToque).getString('sync_global_id') || ''
+                )
+              } catch (_) {
+                return ''
+              }
+            })(),
+          )
+        : ''
+
+      // identidade não resolvida: sem toque (RN-05)
+      if (!pGlobal) {
+        toque.set('estado', 'cancelado')
+        toque.set('motivo_codigo', 'sync_identidade_nao_resolvida')
+        toque.set('motivo', 'Pessoa sem identidade global: toque travado até resolver na Fábrica.')
+        $app.save(toque)
+        reserva.set('ativa', false)
+        reserva.set('estado', 'cancelada')
+        reserva.set('motivo_codigo', 'sync_identidade_nao_resolvida')
+        $app.save(reserva)
+        return e.json(200, {
+          estado: 'cancelado_sync',
+          motivo_codigo: 'sync_identidade_nao_resolvida',
+          enviado: false,
+          detalhe: 'Identidade não resolvida na Fábrica: o toque não foi confirmado.',
+        })
+      }
+
+      const entidade = 'FAB:teste:pessoa:' + pGlobal
+
+      // (a) saída pendente desta pessoa
+      let pendSaida = 0
+      try {
+        const out = $app.findRecordsByFilter(
+          'sync_outbox',
+          "estado != 'enviado' && entidade_global_id = {:e}",
+          '',
+          50,
+          0,
+          { e: entidade },
+        )
+        pendSaida = out.length
+      } catch (errOut) {
+        throw new Error('outbox ilegível: ' + String(errOut))
+      }
+
+      // (b) entrada pendente/conflito desta pessoa
+      let pendEntrada = 0
+      let conflitosPessoa = 0
+      try {
+        const ent = $app.findRecordsByFilter(
+          'sync_inbox',
+          "entidade_global_id = {:e} && (estado = 'pendente' || estado = 'conflito')",
+          '',
+          50,
+          0,
+          { e: entidade },
+        )
+        pendEntrada = ent.length
+        for (let ci = 0; ci < ent.length; ci++) {
+          if (String(ent[ci].getString('estado')) === 'conflito') conflitosPessoa++
+        }
+      } catch (errEnt) {
+        throw new Error('inbox ilegível: ' + String(errEnt))
+      }
+
+      let motivoSync = ''
+      if (conflitosPessoa > 0) motivoSync = 'sync_conflito'
+      else if (pendSaida > 0) motivoSync = 'sync_saida_pendente'
+      else if (pendEntrada > 0) motivoSync = 'sync_entrada_pendente'
+
+      if (motivoSync) {
+        toque.set('estado', 'cancelado')
+        toque.set('motivo_codigo', motivoSync)
+        toque.set(
+          'motivo',
+          'Sincronização não está em dia (saída pendente: ' +
+            pendSaida +
+            ', entrada pendente: ' +
+            pendEntrada +
+            ', conflitos: ' +
+            conflitosPessoa +
+            '). Toque travado.',
+        )
+        $app.save(toque)
+        reserva.set('ativa', false)
+        reserva.set('estado', 'cancelada')
+        reserva.set('motivo_codigo', motivoSync)
+        $app.save(reserva)
+        return e.json(200, {
+          estado: 'cancelado_sync',
+          motivo_codigo: motivoSync,
+          enviado: false,
+          pendentes_saida: pendSaida,
+          pendentes_entrada: pendEntrada,
+          conflitos: conflitosPessoa,
+          detalhe: 'Sincronização não está em dia para esta pessoa: o toque não foi confirmado.',
+        })
+      }
+    } catch (errSync) {
+      // Fail-safe: sem conseguir verificar, NÃO envia.
+      toque.set('estado', 'cancelado')
+      toque.set('motivo_codigo', 'sync_indeterminada')
+      toque.set(
+        'motivo',
+        'Não foi possível verificar a sincronização: toque travado por segurança.',
+      )
+      try {
+        $app.save(toque)
+      } catch (_) {}
+      try {
+        reserva.set('ativa', false)
+        reserva.set('estado', 'cancelada')
+        reserva.set('motivo_codigo', 'sync_indeterminada')
+        $app.save(reserva)
+      } catch (_) {}
+      return e.json(200, {
+        estado: 'cancelado_sync',
+        motivo_codigo: 'sync_indeterminada',
+        enviado: false,
+        detalhe: 'Verificação de sincronização falhou: por segurança o toque não foi confirmado.',
+      })
+    }
+
     // 2. cadência ainda ativa?
     const cadenciaId = String(toque.getString('cadencia') || '')
     if (cadenciaId) {
@@ -521,6 +654,136 @@ routerAdd(
         enviado: false,
         detalhe: 'Limite diário do responsável atingido — o toque permanece na fila.',
       })
+    }
+
+    // ---- PILOTO: ALLOWLIST (SPEC-3-003 / F3-T10) ----
+    // Qualquer toque que vá sair de verdade passa por aqui. No modo piloto, destinatário fora
+    // da lista é RECUSADO e registrado (RN-01). Fail-safe: lista ilegível não libera.
+    let canalDoToque = ''
+    let destinoDoToque = ''
+    try {
+      canalDoToque = String(toque.getString('canal') || '')
+      if (!canalDoToque) {
+        const msgId = String(toque.getString('mensagem') || '')
+        if (msgId) {
+          try {
+            canalDoToque = String($app.findRecordById('mensagens', msgId).getString('canal') || '')
+          } catch (_) {}
+        }
+      }
+      if (pessoaDoToque) {
+        try {
+          const p = $app.findRecordById('pessoas', pessoaDoToque)
+          if (canalDoToque === 'email') destinoDoToque = String(p.getString('email_norm') || '')
+          else if (canalDoToque === 'whatsapp')
+            destinoDoToque = String(p.getString('telefone_norm') || '')
+          else if (canalDoToque === 'linkedin')
+            destinoDoToque = String(p.getString('linkedin_norm') || '')
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    // Só vale quando existe canal e destino: o despacho simulado de TESTE não passa por aqui,
+    // porque não sai do backend. Se existe destino, o conector manda.
+    if (canalDoToque && destinoDoToque) {
+      try {
+        let conector = null
+        const cs = $app.findRecordsByFilter(
+          'conectores',
+          'slug = {:s} && ambiente = {:a}',
+          '',
+          1,
+          0,
+          { s: canalDoToque, a: 'teste' },
+        )
+        if (cs.length > 0) conector = cs[0]
+
+        const modo = conector ? String(conector.getString('modo') || '') : ''
+        if (modo === 'piloto' && conector) {
+          // normaliza do mesmo jeito que a rota de allowlist
+          let ident = String(destinoDoToque).trim()
+          if (canalDoToque === 'email') ident = ident.toLowerCase()
+          else if (canalDoToque === 'whatsapp') ident = ident.replace(/\D/g, '')
+          else if (canalDoToque === 'linkedin')
+            ident = ident
+              .toLowerCase()
+              .replace(/^https?:\/\//, '')
+              .replace(/^www\./, '')
+              .replace(/\/+$/, '')
+
+          let naLista = null
+          let listaOk = true
+          try {
+            const a = $app.findRecordsByFilter(
+              'piloto_destinatarios',
+              'canal = {:c} && identificador = {:i} && ambiente = {:a}',
+              '',
+              1,
+              0,
+              { c: canalDoToque, i: ident, a: 'teste' },
+            )
+            if (a.length > 0) naLista = a[0]
+          } catch (_) {
+            listaOk = false
+          }
+
+          const autorizado = listaOk && naLista !== null && !naLista.getBool('revogado')
+          if (!autorizado) {
+            const motivo = listaOk ? 'piloto_fora_da_lista' : 'piloto_lista_ilegivel'
+            toque.set('estado', 'cancelado')
+            toque.set('motivo_codigo', motivo)
+            toque.set(
+              'motivo',
+              listaOk
+                ? 'Destinatário fora da lista de piloto: envio real recusado e registrado.'
+                : 'Não foi possível verificar a lista de piloto: envio recusado por segurança.',
+            )
+            $app.save(toque)
+            reserva.set('ativa', false)
+            reserva.set('estado', 'cancelada')
+            reserva.set('motivo_codigo', motivo)
+            $app.save(reserva)
+
+            if (conector) {
+              conector.set('ultimo_erro', 'toque recusado: destinatário fora da lista de piloto')
+              conector.set('ultimo_erro_em', new Date().toISOString())
+              try {
+                $app.save(conector)
+              } catch (_) {}
+            }
+            $app.logger().warn('piloto: toque recusado', 'canal', canalDoToque, 'motivo', motivo)
+
+            return e.json(200, {
+              estado: 'cancelado_piloto',
+              motivo_codigo: motivo,
+              enviado: false,
+              detalhe:
+                'Modo piloto: destinatário fora da lista autorizada. O envio foi recusado e a ' +
+                'recusa ficou registrada no conector.',
+            })
+          }
+        }
+      } catch (errPiloto) {
+        // Fail-safe: erro ao avaliar o piloto NÃO deixa passar.
+        toque.set('estado', 'cancelado')
+        toque.set('motivo_codigo', 'piloto_indeterminado')
+        toque.set('motivo', 'Não foi possível avaliar o piloto: envio recusado por segurança.')
+        try {
+          $app.save(toque)
+        } catch (_) {}
+        try {
+          reserva.set('ativa', false)
+          reserva.set('estado', 'cancelada')
+          reserva.set('motivo_codigo', 'piloto_indeterminado')
+          $app.save(reserva)
+        } catch (_) {}
+        return e.json(200, {
+          estado: 'cancelado_piloto',
+          motivo_codigo: 'piloto_indeterminado',
+          enviado: false,
+          detalhe: 'Avaliação do piloto falhou: por segurança o envio não foi confirmado.',
+        })
+      }
     }
 
     // ---- CONFIRMAÇÃO (simulada) ----
