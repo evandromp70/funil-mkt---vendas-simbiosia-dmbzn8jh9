@@ -120,12 +120,12 @@ export const getConflitos = async (): Promise<ConflitoCadastro[]> => {
 
 // ---- COORTE-PESSOA (task f5668cd8): origens e bloqueios por pessoa ----
 export const getOrigensPessoa = async (pessoaId: string) =>
-  pb.collection('pessoas_origens').getFullList({
+  pb.collection('pessoas_origens').getFullList<OrigemPessoa>({
     filter: pb.filter('pessoa = {:p}', { p: pessoaId }),
   })
 
 export const getBloqueiosPessoa = async (pessoaId: string) =>
-  pb.collection('bloqueios_contato').getFullList({
+  pb.collection('bloqueios_contato').getFullList<BloqueioPessoa>({
     filter: pb.filter('pessoa = {:p}', { p: pessoaId }),
   })
 

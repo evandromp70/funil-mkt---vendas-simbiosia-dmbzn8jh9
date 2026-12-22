@@ -174,6 +174,33 @@ export const validarFaixas = (
   return erros
 }
 
+// validação das regras eliminatórias: campo e operador válidos (sem peso)
+export const validarEliminatorias = (lista: Criterio[]): Record<string, string> => {
+  const erros: Record<string, string> = {}
+  ;(lista ?? []).forEach((c, i) => {
+    const id = 'elim:' + (c.id || `eliminatoria-${i + 1}`)
+    if (c.tipo === 'grupo') {
+      const g = c as Grupo
+      if (!g.filhos || g.filhos.length === 0) {
+        erros[id] = 'Grupo eliminatório vazio é inválido.'
+        return
+      }
+      for (const f of g.filhos) {
+        if (!f.campo || !OPERADORES.includes(f.operador)) {
+          erros[id] = 'Filho de grupo eliminatório sem campo ou com operador inválido.'
+          break
+        }
+      }
+      return
+    }
+    const t = c as Termo
+    if (!t.campo) erros[id] = 'Regra eliminatória sem campo.'
+    else if (!OPERADORES.includes(t.operador))
+      erros[id] = `Operador inválido na regra eliminatória: ${t.operador}.`
+  })
+  return erros
+}
+
 // validação completa da régua
 export const validarRegua = (regua: Partial<Regua>): Record<string, string> => {
   const erros: Record<string, string> = {}
@@ -182,6 +209,7 @@ export const validarRegua = (regua: Partial<Regua>): Record<string, string> => {
     return erros
   }
   Object.assign(erros, validarCriterios(regua.criterios ?? [], regua.metodo))
+  Object.assign(erros, validarEliminatorias(regua.regras_eliminatorias ?? []))
   Object.assign(erros, validarFaixas(regua.faixas ?? [], regua.metodo))
   return erros
 }

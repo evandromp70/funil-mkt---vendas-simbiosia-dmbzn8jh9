@@ -32,7 +32,7 @@ export const recursoHabilitado = (
     | null
     | undefined,
   acao: AcaoExterna,
-): boolean => {
+  ): boolean => {
   if (!cfg || typeof cfg.pausa_geral !== 'boolean') return false
   if (cfg.pausa_geral) return false
   switch (acao) {

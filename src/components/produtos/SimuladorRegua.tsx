@@ -15,7 +15,13 @@ import {
 } from '@/components/ui/select'
 import type { Criterio } from '@/services/regua'
 import { campoPorChave, type LimitesFaixa } from '@/services/camposRegua'
-import { amostraIdeal, camposUsados, rotuloCampo, simular, type Amostra } from '@/services/simuladorRegua'
+import {
+  amostraIdeal,
+  camposUsados,
+  rotuloCampo,
+  simular,
+  type Amostra,
+} from '@/services/simuladorRegua'
 import { BadgeFaixa, BarraFaixas } from '@/components/produtos/visual'
 
 const VAZIO = '__vazio'

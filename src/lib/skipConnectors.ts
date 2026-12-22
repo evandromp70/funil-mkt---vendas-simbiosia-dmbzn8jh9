@@ -91,10 +91,10 @@ export const connect = async (
   returnUrl = window.location.origin + window.location.pathname,
 ): Promise<void> => {
   const framed = inFrame()
-  const res: unknown = await pb.send(`/api/skip/connectors/${encodeURIComponent(toolkit)}/connect`, {
-    method: 'POST',
-    body: { returnUrl: framed ? withReturnMarker(returnUrl) : returnUrl },
-  })
+  const res: unknown = await pb.send(
+    `/api/skip/connectors/${encodeURIComponent(toolkit)}/connect`,
+    { method: 'POST', body: { returnUrl: framed ? withReturnMarker(returnUrl) : returnUrl } },
+  )
   const url = isRecord(res) && typeof res.url === 'string' ? res.url : unexpected('consent URL')
   // Only ever navigate to an http(s) consent page.
   if (!/^https?:/i.test(url)) return unexpected('consent URL')

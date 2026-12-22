@@ -11,33 +11,53 @@
 var OPERADORES_VALIDOS = ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'contains', 'exists']
 
 var avaliarTermo = function (termo, dados) {
-  var presente = Object.prototype.hasOwnProperty.call(dados, termo.campo) && dados[termo.campo] !== null && dados[termo.campo] !== undefined && dados[termo.campo] !== ''
+  var presente =
+    Object.prototype.hasOwnProperty.call(dados, termo.campo) &&
+    dados[termo.campo] !== null &&
+    dados[termo.campo] !== undefined &&
+    dados[termo.campo] !== ''
   if (!presente) return 'ausente'
   var v = dados[termo.campo]
   switch (termo.operador) {
-    case 'eq': return v === termo.valor
-    case 'neq': return v !== termo.valor
-    case 'gt': return v > termo.valor
-    case 'gte': return v >= termo.valor
-    case 'lt': return v < termo.valor
-    case 'lte': return v <= termo.valor
-    case 'in': return Array.isArray(termo.valor) && termo.valor.indexOf(v) !== -1
+    case 'eq':
+      return v === termo.valor
+    case 'neq':
+      return v !== termo.valor
+    case 'gt':
+      return v > termo.valor
+    case 'gte':
+      return v >= termo.valor
+    case 'lt':
+      return v < termo.valor
+    case 'lte':
+      return v <= termo.valor
+    case 'in':
+      return Array.isArray(termo.valor) && termo.valor.indexOf(v) !== -1
     case 'contains':
       if (Array.isArray(v)) return v.indexOf(termo.valor) !== -1
       return String(v).indexOf(String(termo.valor)) !== -1
-    case 'exists': return true
-    default: return false
+    case 'exists':
+      return true
+    default:
+      return false
   }
 }
 
 // avalia um critério (termo ou grupo): 'satisfeito' | 'nao_satisfeito' | 'ausente'
 var avaliarCriterio = function (c, dados) {
   if (c.tipo === 'grupo') {
-    var resultados = (c.filhos || []).map(function (f) { return avaliarTermo(f, dados) })
-    var ausentes = resultados.filter(function (r) { return r === 'ausente' })
-    var verdades = resultados.filter(function (r) { return r === true }).length
+    var resultados = (c.filhos || []).map(function (f) {
+      return avaliarTermo(f, dados)
+    })
+    var ausentes = resultados.filter(function (r) {
+      return r === 'ausente'
+    })
+    var verdades = resultados.filter(function (r) {
+      return r === true
+    }).length
     if (ausentes.length === resultados.length) return 'ausente'
-    if (c.combinacao === 'AND') return verdades === resultados.length ? 'satisfeito' : 'nao_satisfeito'
+    if (c.combinacao === 'AND')
+      return verdades === resultados.length ? 'satisfeito' : 'nao_satisfeito'
     return verdades > 0 ? 'satisfeito' : 'nao_satisfeito'
   }
   return avaliarTermo(c, dados)
@@ -67,7 +87,18 @@ var pontuar = function (entrada) {
     var rE = avaliarCriterio(e, dados)
     var eSatisfeito = rE === 'satisfeito' || rE === true
     if (eSatisfeito) {
-      motivos.push({ id: e.id, resultado: 'eliminado', descricao: 'Regra eliminatória satisfeita (' + e.campo + ' ' + e.operador + ' ' + JSON.stringify(e.valor) + ') — lead eliminado antes da soma.' })
+      motivos.push({
+        id: e.id,
+        resultado: 'eliminado',
+        descricao:
+          'Regra eliminatória satisfeita (' +
+          e.campo +
+          ' ' +
+          e.operador +
+          ' ' +
+          JSON.stringify(e.valor) +
+          ') — lead eliminado antes da soma.',
+      })
       return { status: 'eliminada', valor: null, faixa: null, motivos: motivos }
     }
   }
@@ -82,12 +113,20 @@ var pontuar = function (entrada) {
     var r = avaliarCriterio(c, dados)
     var peso = typeof c.peso === 'number' ? c.peso : 0
     var obrigatorio = !!c.obrigatorio
-    var descricaoCondicao = c.tipo === 'grupo'
-      ? 'grupo ' + c.combinacao + ' (' + (c.filhos || []).length + ' filhos)'
-      : c.campo + ' ' + c.operador + ' ' + JSON.stringify(c.valor)
+    var descricaoCondicao =
+      c.tipo === 'grupo'
+        ? 'grupo ' + c.combinacao + ' (' + (c.filhos || []).length + ' filhos)'
+        : c.campo + ' ' + c.operador + ' ' + JSON.stringify(c.valor)
 
     if (r === 'ausente' && obrigatorio) {
-      motivos.push({ id: c.id, resultado: 'pendente', descricao: 'Dado obrigatório ausente: ' + (c.tipo === 'grupo' ? 'filhos do grupo' : c.campo) + ' — pontuação pendente, sem nota inventada.' })
+      motivos.push({
+        id: c.id,
+        resultado: 'pendente',
+        descricao:
+          'Dado obrigatório ausente: ' +
+          (c.tipo === 'grupo' ? 'filhos do grupo' : c.campo) +
+          ' — pontuação pendente, sem nota inventada.',
+      })
       return { status: 'pendente', valor: null, faixa: null, motivos: motivos }
     }
     if (r === 'ausente') r = false // opcional ausente → falso; peso fica no denominador
@@ -96,18 +135,41 @@ var pontuar = function (entrada) {
     if (satisfeito) {
       somaPonderada += peso
       if (typeof c.pontos === 'number') somaPontos += c.pontos
-      motivos.push({ id: c.id, resultado: 'satisfeito', descricao: descricaoCondicao + ' — satisfeito (' + (regua.metodo === 'ponderado' ? 'peso ' + peso : 'pontos ' + (c.pontos || 0)) + ').' })
+      motivos.push({
+        id: c.id,
+        resultado: 'satisfeito',
+        descricao:
+          descricaoCondicao +
+          ' — satisfeito (' +
+          (regua.metodo === 'ponderado' ? 'peso ' + peso : 'pontos ' + (c.pontos || 0)) +
+          ').',
+      })
     } else {
-      motivos.push({ id: c.id, resultado: 'nao_satisfeito', descricao: descricaoCondicao + ' — não satisfeito.' })
+      motivos.push({
+        id: c.id,
+        resultado: 'nao_satisfeito',
+        descricao: descricaoCondicao + ' — não satisfeito.',
+      })
     }
     somaPesos += peso
   }
 
   if (regua.metodo === 'ponderado') {
     if (somaPesos <= 0) {
-      return { status: 'pendente', valor: null, faixa: null, motivos: [{ id: 'soma', resultado: 'pendente', descricao: 'Soma dos pesos inválida — régua sem soma positiva.' }] }
+      return {
+        status: 'pendente',
+        valor: null,
+        faixa: null,
+        motivos: [
+          {
+            id: 'soma',
+            resultado: 'pendente',
+            descricao: 'Soma dos pesos inválida — régua sem soma positiva.',
+          },
+        ],
+      }
     }
-    var valor = Math.round((100 * somaPonderada) / somaPesos * 100) / 100
+    var valor = Math.round(((100 * somaPonderada) / somaPesos) * 100) / 100
     var faixa = faixaDe(valor, regua.faixas || [])
     return { status: 'calculada', valor: valor, faixa: faixa, motivos: motivos }
   }

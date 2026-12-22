@@ -12,6 +12,9 @@ import {
   ETAPA_LABEL,
 } from '@/services/leads'
 import { getSistemaConfig } from '@/services/sistema'
+import pb from '@/lib/pocketbase/client'
+import { getProdutos, type Produto } from '@/services/produtos'
+import { BadgeFaixa } from '@/components/produtos/visual'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -37,7 +40,15 @@ const ETAPA_VARIANT: Record<string, 'secondary' | 'default' | 'outline' | 'destr
   perdido: 'destructive',
 }
 
-type Ordenacao = 'recentes' | 'antigos' | 'alfabetica' | 'score_desc' | 'score_asc' | 'etapa'
+type Ordenacao =
+  | 'recentes'
+  | 'antigos'
+  | 'alfabetica'
+  | 'score_desc'
+  | 'score_asc'
+  | 'nota_desc'
+  | 'nota_asc'
+  | 'etapa'
 
 const ORDENACAO_LABEL: Record<Ordenacao, string> = {
   recentes: 'Mais recentes',
@@ -45,6 +56,8 @@ const ORDENACAO_LABEL: Record<Ordenacao, string> = {
   alfabetica: 'Ordem alfabética (A–Z)',
   score_desc: 'Score (maior → menor)',
   score_asc: 'Score (menor → maior)',
+  nota_desc: 'Nota da régua (maior → menor)',
+  nota_asc: 'Nota da régua (menor → maior)',
   etapa: 'Etapa da jornada',
 }
 
@@ -81,6 +94,14 @@ export default function Index() {
   const [ordenacao, setOrdenacao] = useState<Ordenacao>('recentes')
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
 
+  // nota da régua por produto: a mais recente de cada lead, só as calculadas
+  const [produtosNota, setProdutosNota] = useState<Produto[]>([])
+  const [produtoNotaId, setProdutoNotaId] = useState('')
+  const [notas, setNotas] = useState<Record<string, { valor: number; faixa: string }>>({})
+  const [filtroFaixa, setFiltroFaixa] = useState('')
+  const notaDe = (leadId: string) =>
+    produtoNotaId ? notas[`${leadId}|${produtoNotaId}`] : undefined
+
   // seleção múltipla + atribuição em lote
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [vendedorAlvo, setVendedorAlvo] = useState('')
@@ -89,12 +110,36 @@ export default function Index() {
   const ehAdmin = user?.role === 'admin'
   const vendedores = usuarios.filter((u) => u.role === 'vendedor')
 
+  const carregarNotas = async () => {
+    try {
+      const ativos = (await getProdutos()).filter((p) => p.ativo)
+      setProdutosNota(ativos)
+      setProdutoNotaId((atual) =>
+        ativos.some((p) => p.id === atual) ? atual : (ativos[0]?.id ?? ''),
+      )
+      const linhas = await pb.collection('pontuacoes').getFullList({
+        filter: "status = 'calculada'",
+        sort: '-created',
+        fields: 'lead,produto,valor,faixa',
+      })
+      const mapa: Record<string, { valor: number; faixa: string }> = {}
+      for (const l of linhas) {
+        const chave = `${l.lead}|${l.produto}`
+        if (!mapa[chave]) mapa[chave] = { valor: Number(l.valor), faixa: String(l.faixa) }
+      }
+      setNotas(mapa)
+    } catch (_) {
+      setNotas({})
+    }
+  }
+
   const loadLeads = async () => {
     setLoading(true)
     try {
       const data = await getLeads()
       setLeads(data)
       setError('')
+      void carregarNotas()
     } catch (e) {
       setError('Não foi possível carregar os leads.')
     } finally {
@@ -137,6 +182,12 @@ export default function Index() {
     if (filtroUf) {
       lista = lista.filter((l) => (l.uf || '').toUpperCase() === filtroUf.toUpperCase())
     }
+    if (filtroFaixa && produtoNotaId) {
+      lista = lista.filter((l) => {
+        const n = notas[`${l.id}|${produtoNotaId}`]
+        return filtroFaixa === 'sem' ? !n : n?.faixa === filtroFaixa
+      })
+    }
     const ordemEtapa: Record<string, number> = {
       lista: 0,
       qualificacao: 1,
@@ -160,6 +211,20 @@ export default function Index() {
       case 'score_asc':
         lista.sort((a, b) => (a.score ?? 0) - (b.score ?? 0))
         break
+      case 'nota_desc':
+      case 'nota_asc': {
+        const sinal = ordenacao === 'nota_desc' ? -1 : 1
+        const valorDe = (l: Lead) => notas[`${l.id}|${produtoNotaId}`]?.valor
+        lista.sort((a, b) => {
+          const x = valorDe(a)
+          const y = valorDe(b)
+          if (x === undefined && y === undefined) return 0
+          if (x === undefined) return 1
+          if (y === undefined) return -1
+          return sinal * (x - y)
+        })
+        break
+      }
       case 'etapa':
         lista.sort(
           (a, b) =>
@@ -183,6 +248,9 @@ export default function Index() {
     filtroUf,
     ordenacao,
     ehAdmin,
+    filtroFaixa,
+    notas,
+    produtoNotaId,
   ])
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -460,6 +528,44 @@ export default function Index() {
                 </SelectContent>
               </Select>
             </div>
+            {produtosNota.length > 0 && (
+              <>
+                <div className="space-y-1">
+                  <Label>Nota do produto</Label>
+                  <Select value={produtoNotaId} onValueChange={(v) => setProdutoNotaId(v)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Escolha o produto" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {produtosNota.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.nome}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Faixa da nota</Label>
+                  <Select
+                    value={filtroFaixa || 'todas'}
+                    onValueChange={(v) => setFiltroFaixa(v === 'todas' ? '' : v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="todas">Todas</SelectItem>
+                      <SelectItem value="A">Faixa A</SelectItem>
+                      <SelectItem value="B">Faixa B</SelectItem>
+                      <SelectItem value="C">Faixa C</SelectItem>
+                      <SelectItem value="D">Faixa D</SelectItem>
+                      <SelectItem value="sem">Sem nota</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            )}
             <div className="space-y-1">
               <Label>Ordenar por</Label>
               <Select value={ordenacao} onValueChange={(v) => setOrdenacao(v as Ordenacao)}>
@@ -564,6 +670,17 @@ export default function Index() {
                         {ETAPA_LABEL[lead.etapa] ?? lead.etapa}
                       </Badge>
                       {lead.score != null && <Badge variant="outline">Score {lead.score}</Badge>}
+                      {produtoNotaId && notaDe(lead.id) && (
+                        <>
+                          <BadgeFaixa faixa={notaDe(lead.id)?.faixa ?? null} />
+                          <Badge variant="outline">Nota {notaDe(lead.id)?.valor}</Badge>
+                        </>
+                      )}
+                      {produtoNotaId && !notaDe(lead.id) && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          Sem nota
+                        </Badge>
+                      )}
                       {String(lead.migracao_origem_id || '').startsWith('cadastro:') && (
                         <Badge variant="outline" className="text-[10px]">
                           Do cadastro

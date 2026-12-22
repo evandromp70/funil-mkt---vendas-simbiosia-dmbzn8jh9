@@ -16,9 +16,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 type Registro = Record<string, unknown> & { id: string }
 
 const BLOCOS: Array<{ titulo: string; descricao: string; chaves: string[] }> = [
-  { titulo: 'Sobre o produto', descricao: 'O que ele resolve e como é vendido.', chaves: ['dor_area', 'abordagem'] },
-  { titulo: 'Quem compra', descricao: 'O perfil de quem deve receber este produto.', chaves: ['decisor', 'segmento_porte', 'localizacao'] },
-  { titulo: 'Como pontuar', descricao: 'As decisões que viram a régua do produto.', chaves: ['campos_fontes', 'criterios', 'pesos', 'eliminatorias', 'faixas'] },
+  {
+    titulo: 'Sobre o produto',
+    descricao: 'O que ele resolve e como é vendido.',
+    chaves: ['dor_area', 'abordagem'],
+  },
+  {
+    titulo: 'Quem compra',
+    descricao: 'O perfil de quem deve receber este produto.',
+    chaves: ['decisor', 'segmento_porte', 'localizacao'],
+  },
+  {
+    titulo: 'Como pontuar',
+    descricao: 'As decisões que viram a régua do produto.',
+    chaves: ['campos_fontes', 'criterios', 'pesos', 'eliminatorias', 'faixas'],
+  },
 ]
 
 const jsonTolerante = (v: unknown): Record<string, string> => {
@@ -76,7 +88,24 @@ export default function EntrevistaProduto({
         ambiente: 'teste',
         owner: pb.authStore.record?.id,
       }
-      if (registro?.id) await pb.collection('entrevista_produtos').update(registro.id, corpo)
+      // A entrevista é ÚNICA por produto e ambiente (índice `idx_entrevista_produto`).
+      // Antes, o código decidia entre criar e atualizar pelo que estava em memória, e quando
+      // a lista não trouxe o registro (cache vazio, duas abas, recarregar no meio) o salvamento
+      // tentava CRIAR um segundo, e o banco recusava com "Failed to create record". O erro não
+      // dizia qual era o problema, então parecia falha de gravação. Agora o registro é
+      // procurado no banco antes de decidir, e erro de duplicidade cai no update.
+      let alvoId = registro?.id ?? ''
+      if (!alvoId) {
+        try {
+          const achado = await pb
+            .collection('entrevista_produtos')
+            .getFirstListItem(`produto="${produto.id}" && ambiente="teste"`)
+          alvoId = achado.id
+        } catch (_) {
+          alvoId = ''
+        }
+      }
+      if (alvoId) await pb.collection('entrevista_produtos').update(alvoId, corpo)
       else await pb.collection('entrevista_produtos').create(corpo)
       toast({
         title: confirmar ? 'Entrevista confirmada' : 'Rascunho salvo',
@@ -86,9 +115,21 @@ export default function EntrevistaProduto({
       })
       aoMudar()
     } catch (e) {
+      // O SDK devolve "Failed to create record." e esconde QUAL campo recusou: a causa está em
+      // `response.data`, campo por campo. Sem abrir isso, todo erro parecia o mesmo erro.
+      const dados = (e as { response?: { data?: Record<string, { message?: string }> } })?.response
+        ?.data
+      const campos = dados
+        ? Object.entries(dados)
+            .map(([campo, v]) => `${campo}: ${v?.message ?? ''}`)
+            .join(' · ')
+        : ''
       toast({
         title: 'Não deu certo',
-        description: 'Falha na entrevista: ' + String((e as Error).message ?? e),
+        description:
+          'Falha na entrevista: ' +
+          String((e as Error).message ?? e) +
+          (campos ? ' (' + campos + ')' : ''),
         variant: 'destructive',
       })
     } finally {

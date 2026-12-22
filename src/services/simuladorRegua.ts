@@ -2,7 +2,12 @@
 // Espelha a lógica de pocketbase/hooks/scoring_calcular.js (eliminatórias antes da soma,
 // campo sem dado conta como critério não cumprido, nota = pesos cumpridos / pesos totais x 100).
 import type { Criterio, Grupo, Termo } from '@/services/regua'
-import { OPERADORES_PT, campoPorChave, textoDoValor, type LimitesFaixa } from '@/services/camposRegua'
+import {
+  OPERADORES_PT,
+  campoPorChave,
+  textoDoValor,
+  type LimitesFaixa,
+} from '@/services/camposRegua'
 
 export type Amostra = Record<string, string>
 type Cond = { campo: string; operador: string; valor: unknown }
@@ -29,11 +34,16 @@ const avaliar = (c: Cond, a: Amostra): 'ausente' | boolean => {
   if (!c.campo || !tem(a, c.campo)) return 'ausente'
   const v = a[c.campo].trim()
   switch (c.operador) {
-    case 'eq': return v === String(c.valor ?? '')
-    case 'neq': return v !== String(c.valor ?? '')
-    case 'in': return Array.isArray(c.valor) && c.valor.map(String).indexOf(v) !== -1
-    case 'contains': return v.indexOf(String(c.valor ?? '')) !== -1
-    case 'exists': return true
+    case 'eq':
+      return v === String(c.valor ?? '')
+    case 'neq':
+      return v !== String(c.valor ?? '')
+    case 'in':
+      return Array.isArray(c.valor) && c.valor.map(String).indexOf(v) !== -1
+    case 'contains':
+      return v.indexOf(String(c.valor ?? '')) !== -1
+    case 'exists':
+      return true
     case 'gt':
     case 'gte':
     case 'lt':
@@ -46,7 +56,8 @@ const avaliar = (c: Cond, a: Amostra): 'ausente' | boolean => {
       if (c.operador === 'lt') return x < y
       return x <= y
     }
-    default: return false
+    default:
+      return false
   }
 }
 
@@ -64,7 +75,10 @@ const avaliarCriterio = (c: Criterio, a: Amostra): 'ausente' | boolean => {
 export const descreverCriterio = (c: Criterio): string => {
   if (c.tipo === 'grupo') {
     const g = c as Grupo
-    return (g.filhos ?? []).map(descreverCond).join(g.combinacao === 'AND' ? ' E ' : ' OU ') || 'Grupo sem condições'
+    return (
+      (g.filhos ?? []).map(descreverCond).join(g.combinacao === 'AND' ? ' E ' : ' OU ') ||
+      'Grupo sem condições'
+    )
   }
   return descreverCond(c as Termo)
 }
@@ -95,7 +109,13 @@ export const simular = (
 ): ResultadoSim => {
   for (const e of eliminatorias) {
     if (avaliarCriterio(e, amostra) === true) {
-      return { status: 'eliminada', nota: null, faixa: null, itens: [], eliminadaPor: descreverCriterio(e) }
+      return {
+        status: 'eliminada',
+        nota: null,
+        faixa: null,
+        itens: [],
+        eliminadaPor: descreverCriterio(e),
+      }
     }
   }
   const itens: ItemSim[] = criterios.map((c) => {

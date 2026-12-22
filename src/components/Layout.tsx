@@ -7,18 +7,22 @@ import {
   LogOut,
   MessagesSquare,
   Package,
+  SlidersHorizontal,
   Undo2,
   Upload,
   UserCog,
   UserPlus,
   Users,
+  KeyRound,
+  Plug,
+  FileText,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { cn } from '@/lib/utils'
 
 // marcador de build visível no rodapé — acaba a dúvida de qual bundle o navegador rodou
 // (atualizado manualmente a cada versão publicada)
-const VERSAO_BUILD = 'v0.0.200'
+const VERSAO_BUILD = 'v0.0.261'
 
 const ITENS = [
   { para: '/', rotulo: 'Leads', Icone: Users, fim: true },
@@ -28,6 +32,7 @@ const ITENS = [
   { para: '/importar', rotulo: 'Importar', Icone: Upload },
   { para: '/listas', rotulo: 'Listas', Icone: ListChecks },
   { para: '/produtos', rotulo: 'Produtos', Icone: Package },
+  { para: '/politica', rotulo: 'Política', Icone: SlidersHorizontal },
   { para: '/passagens', rotulo: 'Conversas', Icone: MessagesSquare, teste: 'menu-passagens' },
   {
     para: '/comercial-retorno',
@@ -37,6 +42,9 @@ const ITENS = [
   },
   { para: '/aprovacoes', rotulo: 'Aprovações', Icone: BadgeCheck },
   { para: '/usuarios', rotulo: 'Usuários', Icone: UserCog },
+  { para: '/mcp-chaves', rotulo: 'MCP & Chaves de API', Icone: KeyRound, teste: 'menu-mcp' },
+  { para: '/formularios', rotulo: 'Formulários', Icone: FileText, teste: 'menu-formularios' },
+  { para: '/conectores', rotulo: 'Conectores', Icone: Plug, teste: 'menu-conectores' },
 ]
 
 function Marca() {
