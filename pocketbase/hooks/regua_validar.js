@@ -106,6 +106,27 @@ onRecordCreate((e) => {
         '). Inverta as faixas para que A fique no topo.',
     )
 
+  // ---- regras eliminatórias: campo e operador válidos (sem peso) ----
+  const eliminatoriasNovas = parse('regras_eliminatorias')
+  if (!Array.isArray(eliminatoriasNovas))
+    throw new BadRequestError('Regras eliminatórias devem ser uma lista.')
+  eliminatoriasNovas.forEach((c, i) => {
+    const id = c.id || 'eliminatoria-' + (i + 1)
+    if (c.tipo === 'grupo') {
+      if (!Array.isArray(c.filhos) || c.filhos.length === 0)
+        throw new BadRequestError(id + ': grupo eliminatório vazio é inválido.')
+      for (const f of c.filhos) {
+        if (!f.campo) throw new BadRequestError(id + ': filho de grupo eliminatório sem campo.')
+        if (!OPERADORES.includes(f.operador))
+          throw new BadRequestError(id + ': operador inválido no filho: ' + f.operador + '.')
+      }
+    } else {
+      if (!c.campo) throw new BadRequestError(id + ': regra eliminatória sem campo.')
+      if (!OPERADORES.includes(c.operador))
+        throw new BadRequestError(id + ': operador inválido na eliminatória: ' + c.operador + '.')
+    }
+  })
+
   // ---- status nasce rascunho ----
   if (!rec.getString('status')) rec.set('status', 'rascunho')
   if (rec.getString('status') !== 'rascunho')
@@ -262,6 +283,27 @@ onRecordUpdate((e) => {
           )
       }
     }
+    // regras eliminatórias: mesma validação do create
+    const eliminatoriasUp = parse('regras_eliminatorias')
+    if (!Array.isArray(eliminatoriasUp))
+      throw new BadRequestError('Regras eliminatórias devem ser uma lista.')
+    eliminatoriasUp.forEach((c, i) => {
+      const id = c.id || 'eliminatoria-' + (i + 1)
+      if (c.tipo === 'grupo') {
+        if (!Array.isArray(c.filhos) || c.filhos.length === 0)
+          throw new BadRequestError(id + ': grupo eliminatório vazio é inválido.')
+        for (const f of c.filhos) {
+          if (!f.campo) throw new BadRequestError(id + ': filho de grupo eliminatório sem campo.')
+          if (!OPERADORES.includes(f.operador))
+            throw new BadRequestError(id + ': operador inválido no filho: ' + f.operador + '.')
+        }
+      } else {
+        if (!c.campo) throw new BadRequestError(id + ': regra eliminatória sem campo.')
+        if (!OPERADORES.includes(c.operador))
+          throw new BadRequestError(id + ': operador inválido na eliminatória: ' + c.operador + '.')
+      }
+    })
+
     // Mesma trava do create: A sempre no topo.
     const ultimaUp = ordenadas[ordenadas.length - 1]
     if (String(ultimaUp.letra) !== 'A')
